@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestor de Finanzas Cuba (USD/CUP)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f3f4f6; }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+
+    <!-- SECCIÓN DE AUTENTICACIÓN -->
+    <div id="auth-container" class="min-h-screen flex items-center justify-center p-4">
+        <div class="w-full max-w-md p-8 space-y-6 bg-white shadow-2xl rounded-xl">
+            <h2 class="text-3xl font-extrabold text-center text-gray-900">Bienvenido</h2>
+            <p class="text-center text-gray-600">Inicia sesión o crea una cuenta</p>
+            <form id="auth-form" class="space-y-6">
+                <input type="email" id="email-input" required class="w-full px-4 py-2 text-lg border-2 rounded-lg focus:outline-none focus:border-indigo-500" placeholder="tu@email.com">
+                <input type="password" id="password-input" required class="w-full px-4 py-2 text-lg border-2 rounded-lg focus:outline-none focus:border-indigo-500" placeholder="Contraseña">
+                <div class="flex flex-col space-y-4">
+                    <button type="submit" id="signin-btn" class="w-full py-3 font-bold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700">Iniciar Sesión</button>
+                    <button type="button" id="signup-btn" class="w-full py-3 font-bold text-indigo-600 bg-indigo-100 rounded-lg hover:bg-indigo-200">Crear Cuenta</button>
+                </div>
+            </form>
+            <p id="auth-message" class="text-center text-sm text-red-600 font-medium"></p>
+        </div>
+    </div>
+
+    <!-- Contenedor Principal de la App -->
+    <div id="app-container" class="min-h-screen p-4 sm:p-8 hidden">
+        <div id="loading-screen" class="flex items-center justify-center h-screen bg-gray-50 fixed inset-0 z-50"><div class="text-2xl font-semibold text-indigo-600">Cargando datos...</div></div>
+        <div id="main-content" class="max-w-4xl mx-auto bg-white p-6 shadow-2xl rounded-xl opacity-0">
+            
+             <div class="flex justify-between items-start mb-6 border-b pb-2">
+                <div>
+                    <h1 class="text-3xl font-extrabold text-gray-900">💰 Gestor Financiero</h1>
+                    <p id="user-id-display" class="text-sm text-gray-500">Usuario: <span class="font-mono text-xs p-1 bg-gray-100 rounded">...</span></p>
+                </div>
+                <div class="flex flex-col items-end space-y-2">
+                    <button id="export-btn" class="px-4 py-2 text-sm font-semibold text-blue-600 bg-blue-100 rounded-lg hover:bg-blue-200">Exportar Informe</button>
+                    <button id="logout-btn" class="px-4 py-2 text-sm font-semibold text-red-600 bg-red-100 rounded-lg hover:bg-red-200">Cerrar Sesión</button>
+                </div>
+            </div>
+
+            <!-- SECCIÓN 1: CONFIGURACIÓN -->
+            <section class="mb-8 p-4 bg-yellow-50 border-l-4 border-yellow-500 rounded-lg shadow-inner">
+                <h2 class="text-xl font-bold text-yellow-800 mb-3">1. Configuración General</h2>
+                <div class="flex flex-wrap gap-6">
+                    <div class="flex items-center space-x-2"><label for="rate-input">TASA (USD:CUP)</label><input type="number" id="rate-input" class="p-2 text-lg font-bold text-center border-2 rounded-lg w-32"></div>
+                    <div class="flex items-center space-x-2"><label for="income-input">INGRESO (USD)</label><input type="number" id="income-input" class="p-2 text-lg font-bold text-center border-2 rounded-lg w-32"></div>
+                </div>
+            </section>
+
+            <!-- SECCIÓN 2: RESUMEN -->
+            <section class="mb-8 p-6 bg-indigo-50 border-t-4 border-indigo-500 rounded-lg shadow-lg">
+                 <h2 class="text-2xl font-extrabold text-indigo-900 mb-4">2. Balance General (USD)</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-lg">
+                    <div class="space-y-2">
+                        <p class="flex justify-between"><span>Gastos Fijos:</span> <span id="totalFixedUSD" class="font-semibold">$0.00</span></p>
+                        <p class="flex justify-between"><span>Gastos Variables:</span> <span id="totalVariablesUSD" class="font-semibold">$0.00</span></p>
+                        <p class="flex justify-between"><span>Gastos Ocasionales:</span> <span id="totalOccasionalUSD" class="font-semibold">$0.00</span></p>
+                        <div class="h-0.5 bg-gray-200 my-2"></div>
+                        <p class="flex justify-between text-xl font-bold text-indigo-700"><span>GASTO TOTAL:</span> <span id="totalGlobalUSD">$0.00</span></p>
+                    </div>
+                    <div class="space-y-2 pt-4 md:pt-0 md:border-l md:pl-4 border-indigo-200">
+                        <p class="flex justify-between text-xl font-bold text-green-700"><span>INGRESO:</span> <span id="incomeDisplay">$0.00</span></p>
+                        <div class="h-0.5 bg-gray-300 my-2"></div>
+                        <p id="balance-display" class="flex justify-between text-3xl font-extrabold p-2 rounded-lg"><span >BALANCE:</span> <span id="balanceUSD">$0.00</span></p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- SECCIONES DE GASTOS -->
+            <div class="space-y-8">
+                <section class="p-4 border rounded-lg shadow-md">
+                    <h2 class="text-xl font-bold text-gray-800 mb-4">3. Gastos Fijos</h2>
+                    <div id="fixed-expenses-list" class="space-y-3"></div>
+                    <button id="add-fixed-btn" class="mt-4 px-4 py-2 text-sm font-semibold text-white bg-gray-700 rounded-lg hover:bg-gray-800">+ Añadir Gasto Fijo</button>
+                </section>
+
+                <section class="p-4 border rounded-lg shadow-md">
+                    <h2 class="text-xl font-bold text-gray-800 mb-4">4. Gastos Variables (Comida y Aseo)</h2>
+                    <div class="bg-blue-50 p-4 rounded-lg mb-6">
+                        <h3 class="text-lg font-semibold text-blue-800 mb-3">4A. Comida</h3>
+                        <div id="food-items-list" class="space-y-3"></div>
+                        <div class="flex justify-end pt-3 border-t mt-3 border-blue-200 text-base font-bold">
+                            <span class="text-gray-700 mr-4">SUBTOTAL COMIDA:</span>
+                            <span id="totalFoodUSD" class="text-blue-700">$0.00</span>
+                        </div>
+                        <button id="add-food-btn" class="mt-4 px-4 py-2 text-sm font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800">+ Añadir Comida</button>
+                    </div>
+                    <div class="bg-teal-50 p-4 rounded-lg">
+                        <h3 class="text-lg font-semibold text-teal-800 mb-3">4B. Aseo</h3>
+                        <div id="cleaning-items-list" class="space-y-3"></div>
+                         <div class="flex justify-end pt-3 border-t mt-3 border-teal-200 text-base font-bold">
+                            <span class="text-gray-700 mr-4">SUBTOTAL ASEO:</span>
+                            <span id="totalCleaningUSD" class="text-teal-700">$0.00</span>
+                        </div>
+                        <button id="add-cleaning-btn" class="mt-4 px-4 py-2 text-sm font-semibold text-white bg-teal-700 rounded-lg hover:bg-teal-800">+ Añadir Aseo</button>
+                    </div>
+                </section>
+
+                <section class="p-4 border rounded-lg shadow-md bg-purple-50">
+                    <h2 class="text-xl font-bold text-purple-800 mb-4">5. Gastos Ocasionales</h2>
+                    <div id="occasional-expenses-list" class="space-y-3"></div>
+                    <div class="flex justify-end pt-4 border-t mt-4 border-purple-200 text-lg font-bold">
+                        <span class="text-gray-700 mr-4">TOTAL OCASIONALES:</span>
+                        <span id="totalOccasionalUSD_Summary" class="text-purple-700">$0.00</span>
+                    </div>
+                    <button id="add-occasional-btn" class="mt-4 px-4 py-2 text-sm font-semibold text-white bg-purple-700 rounded-lg hover:bg-purple-800">+ Añadir Gasto Ocasional</button>
+                </section>
+            </div>
+        </div>
+    </div>
+
+<script>
+// --- 1. CONFIGURACIÓN E INICIALIZACIÓN ---
+const SUPABASE_URL = 'https://asqcckzsrfyuwvraptyj.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFzcWNja3pzcmZ5dXd2cmFwdHlqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjI3MTYwNDIsImV4cCI6MjA3ODI5MjA0Mn0.9lZqMNsaFn18HLovD0o7ochWb-AMRXEEXHB3706bWkQ';
+const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+// --- DOM Elements ---
+const el = new Map([['auth', document.getElementById('auth-container')],['app', document.getElementById('app-container')],['loading', document.getElementById('loading-screen')],['main', document.getElementById('main-content')],['email', document.getElementById('email-input')],['password', document.getElementById('password-input')],['authMsg', document.getElementById('auth-message')]]);
+
+// --- Default Data Structure ---
+const initialFinanceData = {
+    rate: 360, totalIncomeUSD: 1000,
+    fixedExpenses: [{ id: 'fx_1', name: 'Alquiler', type: 'USD', amount: 500 }],
+    foodItems: [{ id: 'fd_1', name: 'Arroz (lb)', priceCUP: 80, quantity: 20 }],
+    cleaningItems: [{ id: 'cl_1', name: 'Jabón', priceCUP: 100, quantity: 5 }],
+    occasionalExpenses: [{ id: 'oc_1', name: 'Ocio', amountCUP: 5000 }],
+};
+
+// --- State Variables ---
+let data = JSON.parse(JSON.stringify(initialFinanceData));
+let user = null;
+let channel = null;
+
+// --- 2. AUTHENTICATION LOGIC ---
+document.getElementById('signin-btn').addEventListener('click', (e) => handleAuth(e, (creds) => supabaseClient.auth.signInWithPassword(creds)));
+document.getElementById('signup-btn').addEventListener('click', (e) => handleAuth(e, (creds) => supabaseClient.auth.signUp(creds), '¡Cuenta creada! Revisa tu email para confirmar.'));
+document.getElementById('logout-btn').addEventListener('click', () => supabaseClient.auth.signOut());
+
+async function handleAuth(event, authFunction, successMessage = null) {
+    event.preventDefault();
+    el.get('authMsg').textContent = '';
+    const credentials = { email: el.get('email').value, password: el.get('password').value };
+    const { error } = await authFunction(credentials);
+    if (error) el.get('authMsg').textContent = `Error: ${error.message}`;
+    else if (successMessage) el.get('authMsg').textContent = successMessage;
+}
+
+supabaseClient.auth.onAuthStateChange((_event, session) => {
+    if (session?.user) {
+        user = session.user;
+        el.get('auth').classList.add('hidden');
+        el.get('app').classList.remove('hidden');
+        document.querySelector('#user-id-display span').textContent = user.email;
+        loadAndSubscribeData();
+    } else {
+        user = null;
+        if (channel) { supabaseClient.removeChannel(channel); channel = null; }
+        el.get('auth').classList.remove('hidden');
+        el.get('app').classList.add('hidden');
+        el.get('main').classList.add('opacity-0');
+    }
+});
+
+// --- 3. DATA PERSISTENCE (CRUD) ---
+const saveData = async (updates) => {
+    if (!user) return;
+    data = { ...data, ...updates };
+    renderApp();
+    const { error } = await supabaseClient.from('finances').upsert({ user_id: user.id, data: data }, { onConflict: 'user_id' });
+    if (error) console.error("Error saving data:", error);
+};
+
+const handleArrayChange = (arrayKey, id, field, value) => {
+    const isNumeric = field !== 'name' && field !== 'type';
+    const finalValue = isNumeric ? (parseFloat(value) || 0) : value;
+    const updatedArray = data[arrayKey].map(item => (item.id === id ? { ...item, [field]: finalValue } : item));
+    saveData({ [arrayKey]: updatedArray });
+};
+
+const handleDeleteItem = (arrayKey, id) => {
+    const updatedArray = data[arrayKey].filter(item => item.id !== id);
+    saveData({ [arrayKey]: updatedArray });
+};
+
+const addNewItem = (arrayKey, newItem) => {
+    const updatedArray = [...data[arrayKey], newItem];
+    saveData({ [arrayKey]: updatedArray });
+};
+
+document.getElementById('add-fixed-btn').addEventListener('click', () => addNewItem('fixedExpenses', {id: 'fx_'+Date.now(), name:'Nuevo Gasto', type:'CUP', amount:0}));
+document.getElementById('add-food-btn').addEventListener('click', () => addNewItem('foodItems', {id: 'fd_'+Date.now(), name:'Nuevo Alimento', priceCUP:0, quantity:1}));
+document.getElementById('add-cleaning-btn').addEventListener('click', () => addNewItem('cleaningItems', {id: 'cl_'+Date.now(), name:'Nuevo Aseo', priceCUP:0, quantity:1}));
+document.getElementById('add-occasional-btn').addEventListener('click', () => addNewItem('occasionalExpenses', {id: 'oc_'+Date.now(), name:'Nuevo Ocasional', amountCUP:0}));
+
+// --- 4. DATA LOADING & REALTIME ---
+const loadAndSubscribeData = async () => {
+    if (!user) return;
+    el.get('loading').classList.remove('hidden');
+    el.get('main').classList.add('opacity-0');
+
+    const { data: record, error } = await supabaseClient.from('finances').select('data').eq('user_id', user.id).single();
+
+    data = (record && !error) ? { ...initialFinanceData, ...record.data } : JSON.parse(JSON.stringify(initialFinanceData));
+    if (!record) saveData(data);
+
+    renderApp();
+    el.get('loading').classList.add('hidden');
+    el.get('main').classList.remove('opacity-0');
+
+    if (!channel) {
+        channel = supabaseClient.channel('finance_changes')
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'finances', filter: `user_id=eq.${user.id}` }, (payload) => {
+                data = { ...initialFinanceData, ...payload.new.data };
+                renderApp();
+            }).subscribe();
+    }
+};
+
+// --- 5. CALCULATIONS ---
+const calculateTotals = () => {
+    const r = data.rate || 1;
+    const totals = {
+        totalFixedUSD: data.fixedExpenses.reduce((a, i) => a + (i.type === 'USD' ? i.amount : i.amount / r), 0),
+        totalFoodUSD: data.foodItems.reduce((a, i) => a + (i.priceCUP * i.quantity / r), 0),
+        totalCleaningUSD: data.cleaningItems.reduce((a, i) => a + (i.priceCUP * i.quantity / r), 0),
+    };
+    totals.totalVariablesUSD = totals.totalFoodUSD + totals.totalCleaningUSD;
+    totals.totalOccasionalUSD = data.occasionalExpenses.reduce((a, i) => a + (i.amountCUP / r), 0);
+    totals.totalGlobalUSD = totals.totalFixedUSD + totals.totalVariablesUSD + totals.totalOccasionalUSD;
+    totals.balanceUSD = data.totalIncomeUSD - totals.totalGlobalUSD;
+    return totals;
+};
+
+// --- 6. RENDER LOGIC ---
+const formatCurrency = (value) => `$${(value || 0).toFixed(2)}`;
+
+const createRow = (item, key, rate) => {
+    let inputs = '';
+    let amountUSD = 0;
+
+    const nameInput = `<input type="text" value="${item.name}" onchange="handleArrayChange('${key}', '${item.id}', 'name', this.value)" class="w-full font-medium bg-transparent border-b border-transparent focus:outline-none focus:border-gray-300">`;
+    const deleteBtn = `<button onclick="handleDeleteItem('${key}', '${item.id}')" class="text-red-400 hover:text-red-600 font-bold">×</button>`;
+
+    switch (key) {
+        case 'fixedExpenses':
+            amountUSD = item.type === 'USD' ? item.amount : item.amount / rate;
+            inputs = `
+                <select onchange="handleArrayChange('${key}', '${item.id}', 'type', this.value)" class="bg-gray-100 rounded p-1 text-sm">
+                    <option value="USD" ${item.type === 'USD' ? 'selected' : ''}>USD</option>
+                    <option value="CUP" ${item.type === 'CUP' ? 'selected' : ''}>CUP</option>
+                </select>
+                <input type="number" value="${item.amount}" onchange="handleArrayChange('${key}', '${item.id}', 'amount', this.value)" class="w-full p-1 text-right border rounded">
+            `; break;
+        case 'foodItems': case 'cleaningItems':
+            amountUSD = (item.priceCUP * item.quantity) / rate;
+            inputs = `
+                <input type="number" value="${item.priceCUP}" onchange="handleArrayChange('${key}', '${item.id}', 'priceCUP', this.value)" placeholder="Precio" class="w-full p-1 text-right border rounded">
+                <input type="number" value="${item.quantity}" onchange="handleArrayChange('${key}', '${item.id}', 'quantity', this.value)" placeholder="Cant." class="w-full p-1 text-right border rounded">
+            `; break;
+        case 'occasionalExpenses':
+            amountUSD = item.amountCUP / rate;
+            inputs = `<input type="number" value="${item.amountCUP}" onchange="handleArrayChange('${key}', '${item.id}', 'amountCUP', this.value)" class="w-full p-1 text-right border rounded">`;
+            break;
+    }
+
+    return `<div class="grid grid-cols-12 gap-2 items-center">
+                <div class="col-span-5">${nameInput}</div>
+                <div class="col-span-5 grid grid-cols-2 gap-2">${inputs}</div>
+                <div class="col-span-1 text-right font-semibold text-indigo-600">${formatCurrency(amountUSD)}</div>
+                <div class="col-span-1 text-center">${deleteBtn}</div>
+            </div>`;
+};
+
+const renderApp = () => {
+    const totals = calculateTotals();
+    const rate = data.rate || 1;
+    
+    // Render config
+    document.getElementById('rate-input').value = data.rate;
+    document.getElementById('income-input').value = data.totalIncomeUSD;
+    
+    // Render summary
+    document.getElementById('totalFixedUSD').textContent = formatCurrency(totals.totalFixedUSD);
+    document.getElementById('totalVariablesUSD').textContent = formatCurrency(totals.totalVariablesUSD);
+    document.getElementById('totalOccasionalUSD').textContent = formatCurrency(totals.totalOccasionalUSD);
+    document.getElementById('totalGlobalUSD').textContent = formatCurrency(totals.totalGlobalUSD);
+    document.getElementById('incomeDisplay').textContent = formatCurrency(data.totalIncomeUSD);
+    document.getElementById('balanceUSD').textContent = formatCurrency(totals.balanceUSD);
+    
+    const bal = document.getElementById('balance-display');
+    bal.classList.toggle('text-green-700', totals.balanceUSD >= 0); bal.classList.toggle('bg-green-100', totals.balanceUSD >= 0);
+    bal.classList.toggle('text-red-700', totals.balanceUSD < 0); bal.classList.toggle('bg-red-100', totals.balanceUSD < 0);
+
+    // Render item lists
+    document.getElementById('fixed-expenses-list').innerHTML = data.fixedExpenses.map(i => createRow(i, 'fixedExpenses', rate)).join('');
+    document.getElementById('food-items-list').innerHTML = data.foodItems.map(i => createRow(i, 'foodItems', rate)).join('');
+    document.getElementById('totalFoodUSD').textContent = formatCurrency(totals.totalFoodUSD);
+    document.getElementById('cleaning-items-list').innerHTML = data.cleaningItems.map(i => createRow(i, 'cleaningItems', rate)).join('');
+    document.getElementById('totalCleaningUSD').textContent = formatCurrency(totals.totalCleaningUSD);
+    document.getElementById('occasional-expenses-list').innerHTML = data.occasionalExpenses.map(i => createRow(i, 'occasionalExpenses', rate)).join('');
+    document.getElementById('totalOccasionalUSD_Summary').textContent = formatCurrency(totals.totalOccasionalUSD);
+
+    // Re-attach listeners for top-level inputs
+    document.getElementById('rate-input').onchange = (e) => saveData({ rate: parseFloat(e.target.value) || 0 });
+    document.getElementById('income-input').onchange = (e) => saveData({ totalIncomeUSD: parseFloat(e.target.value) || 0 });
+};
+
+// --- 7. EXPORT FUNCTIONALITY ---
+document.getElementById('export-btn').addEventListener('click', () => {
+    const totals = calculateTotals();
+    const r = data.rate || 1;
+    let report = `REPORTE FINANCIERO - ${new Date().toLocaleDateString('es-ES')}\n`;
+    report += `=====================================================\n`;
+    report += `Usuario: ${user.email}\n\n`;
+    report += `--- RESUMEN GENERAL ---\n`;
+    report += `Ingreso Total: ${formatCurrency(data.totalIncomeUSD)}\n`;
+    report += `Tasa de Cambio: 1 USD = ${r} CUP\n`;
+    report += `Gasto Total:    ${formatCurrency(totals.totalGlobalUSD)}\n`;
+    report += `BALANCE:      ${formatCurrency(totals.balanceUSD)}\n\n`;
+
+    const genSection = (title, items, mapFn) => {
+        report += `--- ${title.toUpperCase()} ---\n`;
+        if (!items || items.length === 0) { report += `(Sin datos)\n\n`; return; }
+        items.forEach(i => report += mapFn(i));
+        report += `\n`;
+    };
+
+    genSection('Gastos Fijos', data.fixedExpenses, i => `- ${i.name}: ${i.amount} ${i.type} (${formatCurrency(i.type === 'USD' ? i.amount : i.amount/r)})\n`);
+    genSection('Comida', data.foodItems, i => `- ${i.name}: ${i.quantity} u. @ ${i.priceCUP} CUP c/u (${formatCurrency(i.priceCUP * i.quantity / r)})\n`);
+    genSection('Aseo', data.cleaningItems, i => `- ${i.name}: ${i.quantity} u. @ ${i.priceCUP} CUP c/u (${formatCurrency(i.priceCUP * i.quantity / r)})\n`);
+    genSection('Gastos Ocasionales', data.occasionalExpenses, i => `- ${i.name}: ${i.amountCUP} CUP (${formatCurrency(i.amountCUP/r)})\n`);
+
+    const blob = new Blob([report], { type: 'text/plain' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `reporte_financiero_${user.email.split('@')[0]}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+});
+
+</script>
+</body>
+</html>
